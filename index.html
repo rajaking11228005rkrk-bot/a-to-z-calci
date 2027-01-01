@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A to Z calci</title>
+<style>
+:root{--bg:#eef1f8;--card:#fff;--ink:#17213f;--soft:#5b6482;--blue:#2740a8;--sun:#ffb81f;--lcd:#0f2b26;--glow:#7dffb2;--line:#d5daea;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1326;--card:#19203a;--ink:#eef0fa;--soft:#a5adcc;--blue:#5871e0;--line:#303a60;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,"Noto Sans Devanagari",sans-serif;background:var(--bg);color:var(--ink);max-width:460px;margin:auto;padding:12px 14px 32px}
+h1{font-size:1.5rem;margin-bottom:10px}
+h2{font-size:1rem;margin:18px 0 8px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1.5px solid var(--line);background:var(--card);border-radius:10px;min-height:44px;padding:6px 10px}
+button:active{transform:scale(.96)}
+:focus-visible{outline:3px solid var(--sun)}
+.scale{position:sticky;top:6px;z-index:2;background:var(--blue);color:#fff;border-radius:22px 22px 12px 12px;padding:12px;border-bottom:8px solid var(--sun)}
+.lcd{background:var(--lcd);color:var(--glow);border-radius:12px;padding:10px 14px;text-align:right}
+.lcd b{display:block;font-size:3rem;font-variant-numeric:tabular-nums;line-height:1.15;overflow-wrap:anywhere}
+.lcd span{font-size:.9rem}
+.bar{height:8px;background:#ffffff33;border-radius:8px;margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--sun);transition:width .3s}
+.scale small{display:block;margin-top:4px}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.two{grid-template-columns:1fr 1fr;margin-top:16px}
+.on{background:var(--blue);border-color:var(--blue);color:#fff}
+label{display:block;font-weight:700;margin:16px 0 6px}
+input:read-only{opacity:.7}
+input{width:100%;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:10px;font-size:1.7rem;text-align:center;margin-bottom:8px}
+.add{width:100%;margin-top:16px;background:var(--sun);border:0;color:#17213f;font-weight:700;font-size:1.1rem;min-height:52px}
+.add:disabled{opacity:.45;cursor:default}
+li{list-style:none;display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line)}
+li div{flex:1}
+li small{display:block;color:var(--soft)}
+.total{display:flex;justify-content:space-between;font-size:1.4rem;font-weight:700;margin:10px 0}
+</style>
+</head>
+<body>
+<h1>🛒 A to Z calci</h1>
+
+<div class="scale" aria-live="polite">
+  <div class="lcd"><b id="out">0 g</b><span id="say">Enter rate and amount</span></div>
+  <div class="bar"><i id="fill"></i></div>
+  <small>Bar shows how much of 1 kg</small>
+</div>
+
+<h2>Item (सामान)</h2>
+<div class="row" id="items"></div>
+<div id="newBox" hidden style="margin-top:8px">
+  <input id="newName" maxlength="20" placeholder="New item name" aria-label="New item name">
+  <button id="saveItem" style="width:100%">Add item</button>
+</div>
+<button id="remove" hidden style="width:100%;margin-top:8px"></button>
+
+<label for="rate">Rate per kg (₹/किलो)</label>
+<input id="rate" type="number" inputmode="decimal" min="0" placeholder="₹ per kg">
+<button id="lock" hidden style="width:100%"></button>
+
+<label for="val" id="valLabel"></label>
+<input id="val" type="number" inputmode="decimal" min="0">
+<div class="row" id="quick"></div>
+
+<div class="row two">
+  <button id="m1">₹ → g<br><small>रुपये से वज़न</small></button>
+  <button id="m2">g → ₹<br><small>वज़न से रुपये</small></button>
+</div>
+
+<button class="add" id="add">Add to bill</button>
+
+<h2>Bill (पर्ची)</h2>
+<ul id="bill"></ul>
+<div class="total"><span>Total</span><span id="total">₹0</span></div>
+<div class="row two">
+  <button id="share">Send on WhatsApp</button>
+  <button id="clear">Clear bill</button>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d } catch { return d } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} };
+
+// Prices stay saved until you tap "Change price" and save a new one.
+const names = load("kc-items", ["चीनी Sugar", "जीरा Jeera", "गोलकी Golki", "दाल Dal"]);
+let prices = load("kc-prices", null);
+if (!prices) {
+  const old = load("kc-rates", []); // keeps Sugar and Dal prices from the first version
+  prices = {};
+  if (old[0]) prices[names[0]] = old[0];
+  if (old[3]) prices[names[3]] = old[3];
+  save("kc-prices", prices);
+}
+let editing = false;
+let bill = load("kc-bill", []);
+let item = -1, toGram = true, current = null;
+
+const money = n => "₹" + Number(n.toFixed(2)).toLocaleString("en-IN");
+const weight = g => g >= 1000 ? Number((g / 1000).toFixed(3)) + " kg" : Number(g.toFixed(1)) + " g";
+
+function button(text, fn, on) {
+  const b = document.createElement("button");
+  b.textContent = text; b.onclick = fn; if (on) b.className = "on";
+  return b;
+}
+
+let removeArmed = false;
+function pick(i) {
+  item = i; editing = false; removeArmed = false;
+  $("rate").value = i >= 0 ? prices[names[i]] || "" : "";
+  $("newBox").hidden = true;
+  drawItems(); drawLock(); calc();
+}
+
+function drawItems() {
+  const plus = button("➕", () => { $("newBox").hidden = !$("newBox").hidden; if (!$("newBox").hidden) $("newName").focus() });
+  plus.setAttribute("aria-label", "Add new item");
+  $("items").replaceChildren(...names.map((n, i) => button(n, () => pick(item === i ? -1 : i), item === i)), plus);
+  $("remove").hidden = item < 0;
+  $("remove").textContent = item < 0 ? "" : removeArmed ? "Tap again to remove " + names[item] : "➖ Remove " + names[item];
+}
+
+function drawLock() {
+  const locked = item >= 0 && !!prices[names[item]] && !editing;
+  $("rate").readOnly = locked;
+  $("lock").hidden = item < 0;
+  $("lock").textContent = locked ? "✏️ Change price" : "💾 Save price";
+}
+
+function setMode(g) {
+  toGram = g; $("val").value = "";
+  $("m1").className = g ? "on" : ""; $("m2").className = g ? "" : "on";
+  $("valLabel").textContent = g ? "Customer's money (रुपये)" : "Weight in grams (ग्राम)";
+  $("val").placeholder = g ? "₹" : "grams";
+  const list = g ? [["₹5",5],["₹10",10],["₹20",20],["₹50",50]]
+                 : [["100 g",100],["पाव 250",250],["आधा 500",500],["1 kg",1000]];
+  $("quick").replaceChildren(...list.map(([t, v]) => button(t, () => { $("val").value = v; calc() })));
+  calc();
+}
+
+function calc() {
+  const r = +$("rate").value, v = +$("val").value;
+  current = null;
+  if (r > 0 && v > 0) {
+    const g = toGram ? v / r * 1000 : v;
+    const p = toGram ? v : v * r / 1000;
+    current = { name: item >= 0 ? names[item] : "Item", g, p, r };
+    $("out").textContent = toGram ? weight(g) : money(p);
+    $("say").textContent = toGram ? `${money(p)} at ${money(r)}/kg` : `${weight(g)} at ${money(r)}/kg`;
+  } else {
+    $("out").textContent = toGram ? "0 g" : "₹0";
+    $("say").textContent = "Enter rate and amount";
+  }
+  $("fill").style.width = current ? Math.min(current.g / 10, 100) + "%" : "0";
+  $("add").disabled = !current;
+}
+
+function drawBill() {
+  $("bill").replaceChildren(...bill.map((x, i) => {
+    const li = document.createElement("li"), d = document.createElement("div"), s = document.createElement("small");
+    d.textContent = x.name; s.textContent = `${weight(x.g)} at ${money(x.r)}/kg`; d.append(s);
+    const del = button("✕", () => { bill.splice(i, 1); drawBill() });
+    del.setAttribute("aria-label", "Remove " + x.name);
+    li.append(d, money(x.p), del);
+    return li;
+  }));
+  if (!bill.length) $("bill").innerHTML = "<li>No items yet. Calculate, then tap Add to bill.</li>";
+  $("total").textContent = money(bill.reduce((t, x) => t + +x.p.toFixed(2), 0));
+  save("kc-bill", bill);
+}
+
+$("rate").oninput = calc;
+$("lock").onclick = () => {
+  if ($("rate").readOnly) { editing = true; drawLock(); $("rate").focus(); return }
+  const r = +$("rate").value;
+  if (!(r > 0)) { $("rate").focus(); return }
+  prices[names[item]] = r; save("kc-prices", prices);
+  editing = false; drawLock();
+};
+$("val").oninput = calc;
+$("saveItem").onclick = () => {
+  const n = $("newName").value.trim();
+  if (!n) { $("newName").focus(); return }
+  let i = names.findIndex(x => x.toLowerCase() === n.toLowerCase());
+  if (i < 0) { i = names.push(n) - 1; save("kc-items", names) }
+  $("newName").value = "";
+  pick(i);
+};
+$("remove").onclick = () => {
+  if (!removeArmed) { removeArmed = true; drawItems(); return }
+  delete prices[names[item]]; names.splice(item, 1);
+  save("kc-items", names); save("kc-prices", prices);
+  pick(-1);
+};
+$("m1").onclick = () => setMode(true);
+$("m2").onclick = () => setMode(false);
+$("add").onclick = () => {
+  bill.push(current); drawBill();
+  $("val").value = ""; calc();
+  navigator.vibrate?.(40);
+};
+$("share").onclick = () => {
+  if (!bill.length) return;
+  const text = bill.map(x => `${x.name}: ${weight(x.g)} = ${money(x.p)}`).join("\n") + "\nTotal: " + $("total").textContent;
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+};
+let armed;
+$("clear").onclick = () => {
+  if (armed) { bill = []; drawBill(); clearTimeout(armed); armed = null; $("clear").textContent = "Clear bill" }
+  else {
+    $("clear").textContent = "Tap again to clear";
+    armed = setTimeout(() => { armed = null; $("clear").textContent = "Clear bill" }, 3000);
+  }
+};
+
+drawItems(); drawLock(); setMode(true); drawBill();
+</script>
+</body>
+</html>
