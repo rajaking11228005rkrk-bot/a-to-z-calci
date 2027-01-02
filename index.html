@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A to Z calci</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2740a8">
 <style>
 :root{--bg:#eef1f8;--card:#fff;--ink:#17213f;--soft:#5b6482;--blue:#2740a8;--sun:#ffb81f;--lcd:#0f2b26;--glow:#7dffb2;--line:#d5daea;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#0e1326;--card:#19203a;--ink:#eef0fa;--soft:#a5adcc;--blue:#5871e0;--line:#303a60;color-scheme:dark}}
@@ -34,10 +36,13 @@ li{list-style:none;display:flex;gap:8px;align-items:center;padding:8px 0;border-
 li div{flex:1}
 li small{display:block;color:var(--soft)}
 .total{display:flex;justify-content:space-between;font-size:1.4rem;font-weight:700;margin:10px 0}
+#logo{vertical-align:middle;border-radius:14px;cursor:pointer}
+#logo.hop{animation:hop .6s}
+@keyframes hop{30%{transform:translateY(-10px) rotate(-14deg)}60%{transform:rotate(12deg) scale(1.15)}}
 </style>
 </head>
 <body>
-<h1>🛒 A to Z calci</h1>
+<h1><img id="logo" src="logo-192.png" alt="" width="48" height="48"> A to Z calci</h1>
 
 <div class="scale" aria-live="polite">
   <div class="lcd"><b id="out">0 g</b><span id="say">Enter rate and amount</span></div>
@@ -109,7 +114,8 @@ function pick(i) {
   item = i; editing = false; removeArmed = false;
   $("rate").value = i >= 0 ? prices[names[i]] || "" : "";
   $("newBox").hidden = true;
-  drawItems(); drawLock(); calc();
+  $("logo").onclick = e => { const l = e.target; l.classList.remove("hop"); void l.offsetWidth; l.classList.add("hop"); navigator.vibrate?.(30) };
+drawItems(); drawLock(); calc();
 }
 
 function drawItems() {
@@ -213,6 +219,7 @@ $("clear").onclick = () => {
   }
 };
 
+$("logo").onclick = e => { const l = e.target; l.classList.remove("hop"); void l.offsetWidth; l.classList.add("hop"); navigator.vibrate?.(30) };
 drawItems(); drawLock(); setMode(true); drawBill();
 </script>
 </body>
